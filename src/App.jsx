@@ -16,8 +16,9 @@ import {
   DEFAULT_SESSION_MIN,
 } from "./scheduler.js";
 
-// The full men's group, 12 on 3 courts (Rich 2026-12-22). This is only the fallback: on open the
-// roster is replaced by the next game on the books whenever one is published (see fetchNextGame).
+// The full men's group, 12 on 3 courts (Rich 2026-12-22). Everyone starts here and edits it to their
+// own game; only the owner's browser (it holds the posting key) prefills from the next game on the
+// books (see fetchNextGame).
 const DEFAULT_PLAYERS = [
   "Rich", "Kiran", "Martin", "Slater", "Vinny", "Mayank",
   "Solomon", "Tom", "Charles", "Cohen", "Dale", "Alex",
@@ -279,7 +280,7 @@ export default function App() {
   const touchedRef = useRef(false);
   useEffect(() => {
     let alive = true;
-    fetchNextGame()
+    fetchNextGame(loadPostKey())
       .then((game) => {
         const fill = prefillFrom(game, { min: MIN_PLAYERS, max: MAX_PLAYERS, women: WOMEN_NAMES });
         if (!alive || !fill || touchedRef.current) return;

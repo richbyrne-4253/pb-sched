@@ -1,18 +1,25 @@
 // Prefill from the next game on the books. The scheduling bot publishes a small `next_game`
-// summary (players and court names) in its public snapshot; this reads the newest one. The key
+// summary (players and court names); this reads the newest one. The key
 // below is a publishable, read-only key — the same one the public dashboard page ships with.
 // Pure helpers here so the roster maths is testable; the fetch is the only side effect.
-const SNAPSHOT_URL =
-  "https://bvbvpzofaiexrspoetek.supabase.co/rest/v1/ca_snapshot" +
-  "?select=next_game:payload->next_game&order=generated_at.desc&limit=1";
+// pb_next_game is a database function that returns ONLY the next game's date, start, club, courts
+// and first names — the page has no access to the rest of the bot's data.
+const NEXT_GAME_URL = "https://bvbvpzofaiexrspoetek.supabase.co/rest/v1/rpc/pb_next_game";
 const PUBLIC_KEY = "sb_publishable_Ah2HpzQlzDgT2ZvtAdsk2w_lFSiD4yH";
 const GAME_MIN = 120;
 
-export async function fetchNextGame() {
-  const res = await fetch(SNAPSHOT_URL, { headers: { apikey: PUBLIC_KEY } });
-  if (!res.ok) throw new Error(`snapshot ${res.status}`);
-  const rows = await res.json();
-  return (rows && rows[0] && rows[0].next_game) || null;
+// Only the owner's browser asks: the function needs the posting key that browser was given, and
+// answers null to anyone else. With no key we don't call at all, so a shared copy of the page never
+// contacts the bot's data and simply starts from the default roster (Rich 2026-12-22).
+export async function fetchNextGame(key) {
+  if (!key) return null;
+  const res = await fetch(NEXT_GAME_URL, {
+    method: "POST",
+    headers: { apikey: PUBLIC_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ p_key: key }),
+  });
+  if (!res.ok) throw new Error(`next game ${res.status}`);
+  return (await res.json()) || null;
 }
 
 const pad2 = (n) => String(n).padStart(2, "0");
