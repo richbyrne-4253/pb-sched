@@ -8,15 +8,15 @@ const NEXT_GAME_URL = "https://bvbvpzofaiexrspoetek.supabase.co/rest/v1/rpc/pb_n
 const PUBLIC_KEY = "sb_publishable_Ah2HpzQlzDgT2ZvtAdsk2w_lFSiD4yH";
 const GAME_MIN = 120;
 
-// Only the owner's browser asks: the function needs the posting key that browser was given, and
-// answers null to anyone else. With no key we don't call at all, so a shared copy of the page never
-// contacts the bot's data and simply starts from the default roster (Rich 2026-12-22).
+// Everyone asks (Rich 2026-12-22): a shared copy of the page opens on the next MEN'S game, while
+// coed games, games with Carol, private events and anything else come back null, so the page starts
+// from the default roster. The owner's browser sends its posting key and gets whatever game is
+// next. Only date, start, club, court names and first names ever come back.
 export async function fetchNextGame(key) {
-  if (!key) return null;
   const res = await fetch(NEXT_GAME_URL, {
     method: "POST",
     headers: { apikey: PUBLIC_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({ p_key: key }),
+    body: JSON.stringify({ p_key: key || "" }),
   });
   if (!res.ok) throw new Error(`next game ${res.status}`);
   return (await res.json()) || null;

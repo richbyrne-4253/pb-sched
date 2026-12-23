@@ -16,9 +16,8 @@ import {
   DEFAULT_SESSION_MIN,
 } from "./scheduler.js";
 
-// The full men's group, 12 on 3 courts (Rich 2026-12-22). Everyone starts here and edits it to their
-// own game; only the owner's browser (it holds the posting key) prefills from the next game on the
-// books (see fetchNextGame).
+// The full men's group, 12 on 3 courts (Rich 2026-12-22). The page opens on the next men's game
+// when one is booked (see fetchNextGame), otherwise here; everyone can edit it to their own game.
 const DEFAULT_PLAYERS = [
   "Rich", "Kiran", "Martin", "Slater", "Vinny", "Mayank",
   "Solomon", "Tom", "Charles", "Cohen", "Dale", "Alex",
