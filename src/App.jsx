@@ -16,12 +16,13 @@ import {
   DEFAULT_SESSION_MIN,
 } from "./scheduler.js";
 
-// 6 players on one court is the usual game: two sit out each round, and 12 games
-// fills a long session (Rich 2026-09-17). Add players for more courts: up to 12 on 3.
-const DEFAULT_PLAYERS = ["Rich", "Tom", "Slater", "Kiran", "Mayank", "Martin"];
-const DEFAULT_GENDERS = {
-  Rich: "M", Tom: "M", Slater: "M", Kiran: "M", Mayank: "M", Martin: "M",
-};
+// The full men's group, 12 on 3 courts (Rich 2026-12-22). This is only the fallback: on open the
+// roster is replaced by the next game on the books whenever one is published (see fetchNextGame).
+const DEFAULT_PLAYERS = [
+  "Rich", "Kiran", "Martin", "Slater", "Vinny", "Mayank",
+  "Solomon", "Tom", "Charles", "Cohen", "Dale", "Alex",
+];
+const DEFAULT_GENDERS = Object.fromEntries(DEFAULT_PLAYERS.map((n) => [n, "M"]));
 
 // The regulars, offered as a dropdown on each name so a roster is a few taps rather
 // than six lots of typing. Whichever of M/F the player is set to picks the list; any
