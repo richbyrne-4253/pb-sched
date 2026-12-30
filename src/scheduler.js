@@ -54,6 +54,7 @@ function seedCounts(players, src) {
 }
 
 const GAME_TRIES = 40;          // rerolls per game before accepting an over-cap one
+const LOPSIDED_PENALTY = 1000000; // outranks everything: a lopsided match is never traded for variety
 const OVER_CAP_PENALTY = 5000;  // dwarfs every soft penalty, so caps win ties
 const CAP_TIME = 8000;          // ms we will spend chasing a cap-clean schedule
 const permutations = (arr) =>
@@ -117,6 +118,15 @@ export function overCap(partner, players, cap) {
     for (const q of Object.keys(partner[p]))
       if (p < q && partner[p][q] > cap) excess += partner[p][q] - cap;
   return excess;
+}
+
+// Lopsided matches: two starred players teamed up against a team with a woman on it (Rich
+// 2026-12-30). Two starred players together against two men is fine, and so is one on each side.
+export function lopsidedCount(courtList, genders, starred) {
+  if (!starred || starred.size < 2) return 0;
+  const both = (t) => starred.has(t[0]) && starred.has(t[1]);
+  const mixed = (t) => genders[t[0]] === "F" || genders[t[1]] === "F";
+  return courtList.filter(([t1, t2]) => (both(t1) && mixed(t2)) || (both(t2) && mixed(t1))).length;
 }
 
 // Build one game (all courts) from the playing set. null on failure.
@@ -211,7 +221,7 @@ export function chooseSitters(players, genders, coed, courts, sitCounts, lastSit
 
 // `seed` continues a frozen earlier stage: its partner/opponent/sit totals carry in,
 // so the games built here are chosen against what has already been played.
-export function buildOnce(players, genders, numGames, coed, segregate, fixedPairs, courts, cap = null, seed = null) {
+export function buildOnce(players, genders, numGames, coed, segregate, fixedPairs, courts, cap = null, seed = null, starred = null) {
   const schedule = [];
   const partner = seedCounts(players, seed && seed.partner);
   const opponent = seedCounts(players, seed && seed.opponent);
@@ -242,17 +252,24 @@ export function buildOnce(players, genders, numGames, coed, segregate, fixedPair
     let sitters = null;
     let sitSet = null;
     let courtList = null;
+    let leastBad = Infinity;
     // Both sitter choice and pairing are randomised, so reroll this game a few
     // times before giving up — far cheaper than restarting the whole schedule.
     for (let attempt = 0; attempt < GAME_TRIES; attempt++) {
-      sitters = chooseSitters(players, genders, coed, courts, sitCounts, lastSitters);
-      if (sitters === null) return null;
-      sitSet = new Set(sitters);
-      const playing = players.filter((p) => !sitSet.has(p));
+      const trySitters = chooseSitters(players, genders, coed, courts, sitCounts, lastSitters);
+      if (trySitters === null) return null;
+      const trySet = new Set(trySitters);
+      const playing = players.filter((p) => !trySet.has(p));
       const built = formGame(playing, genders, coed, segregate, fixedPairs, partner);
       if (!built) return null;
-      courtList = built;
-      if (clean(built)) break;
+      const bad = lopsidedCount(built, genders, starred) * 10 + (clean(built) ? 0 : 1);
+      if (bad < leastBad) {
+        leastBad = bad;
+        courtList = built;
+        sitters = trySitters;
+        sitSet = trySet;
+      }
+      if (bad === 0) break;
     }
     if (!courtList) return null;
 
@@ -331,6 +348,7 @@ export function scoreSchedule({ schedule, partner, opponent, sitCounts }, player
 
 export function generateSchedule(players, opts = {}) {
   const { genders = {}, numGames = 3, coed = false, fixedPairs = [] } = opts;
+  const starred = new Set(opts.starred || []);
   // The caller's court count wins when the roster can fill it; otherwise the usual one.
   const courts = courtChoices(players.length).includes(opts.courts) ? opts.courts : courtsFor(players.length);
   const males = players.filter((p) => genders[p] === "M").length;
@@ -354,9 +372,10 @@ export function generateSchedule(players, opts = {}) {
     let lastImprove = 0;
 
     for (let iter = 1; iter <= MAX; iter++) {
-      const built = buildOnce(players, genders, count, coed, segregate, fixedPairs, courts, cap, seed);
+      const built = buildOnce(players, genders, count, coed, segregate, fixedPairs, courts, cap, seed, starred);
       if (built) {
-        const s = scoreSchedule(built, players, totalGames, cap);
+        const lopsided = built.schedule.reduce((n, g) => n + lopsidedCount(g.courts, genders, starred), 0);
+        const s = scoreSchedule(built, players, totalGames, cap) + lopsided * LOPSIDED_PENALTY;
         if (s < bestScore) {
           bestScore = s;
           bestOver = overCap(built.partner, players, cap);
@@ -370,6 +389,7 @@ export function generateSchedule(players, opts = {}) {
             score: s,
             partnerCap: cap,
             overCap: bestOver,
+            lopsided,
           };
           lastImprove = iter;
           if (s === 0) break;
@@ -378,7 +398,7 @@ export function generateSchedule(players, opts = {}) {
       const elapsed = Date.now() - start;
       // Keep hunting past the normal budget while any pair is still over the cap
       // — that is the one flaw worth extra wall-clock to fix.
-      if (best && bestOver > 0 && elapsed < CAP_TIME) continue;
+      if (best && (bestOver > 0 || best.lopsided > 0) && elapsed < CAP_TIME) continue;
       if (iter - lastImprove > STALL) break;
       if (elapsed > budget) break;
     }

@@ -35,6 +35,10 @@ const WOMEN_NAMES = ["Barbara", "Carol", "Harriet", "Julie", "Patti", "Sweta"].s
   a.localeCompare(b)
 );
 
+// Starred to begin with: two starred players are never teamed up against a team with a woman on
+// it (Rich 2026-12-30). Anyone can be starred or unstarred on the page, per device.
+const DEFAULT_STARRED = ["Rich", "Vinny", "Vincent", "Slater"];
+
 const EXTRA_PLAYERS = ["Charles", "Solomon"];
 
 const MIN_PLAYERS = 6;
@@ -113,6 +117,24 @@ export default function App() {
     return used;
   }, [pairs]);
 
+  const [stars, setStars] = useState(() => {
+    try {
+      return JSON.parse(window.localStorage.getItem("pbsched.stars") || "{}") || {};
+    } catch {
+      return {};
+    }
+  }); // { name: true | false }, only where it differs from the default
+  const isStarred = (name) => stars[name] ?? DEFAULT_STARRED.includes(name);
+  const toggleStar = (name) => {
+    const next = { ...stars, [name]: !isStarred(name) };
+    setStars(next);
+    try {
+      window.localStorage.setItem("pbsched.stars", JSON.stringify(next));
+    } catch {
+      // blocked storage: the star lasts until the page is reloaded
+    }
+  };
+
   const activePairs = useMemo(
     () => pairs.filter((p) => p.a && p.b).map((p) => [p.a, p.b]),
     [pairs]
@@ -164,12 +186,12 @@ export default function App() {
     setRunning(true);
     setResult(undefined);
     setTimeout(() => {
-      const res = generateSchedule(players, { genders, numGames, coed, fixedPairs: activePairs, courts });
+      const res = generateSchedule(players, { genders, numGames, coed, fixedPairs: activePairs, courts, starred: players.filter(isStarred) });
       setResult(res && { ...res, gameMin, forPlayers: players.length });
       setRunning(false);
       setActiveTab("schedule");
     }, 50);
-  }, [players, genders, numGames, gameMin, coed, activePairs, courts]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [players, genders, numGames, gameMin, coed, activePairs, courts, stars]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const startEdit = (i) => {
     touchedRef.current = true;
@@ -627,6 +649,19 @@ export default function App() {
                       {g}
                     </button>
                   ))}
+                  <button
+                    onClick={() => toggleStar(p)}
+                    aria-pressed={isStarred(p)}
+                    aria-label={`Star ${p}`}
+                    title="Two starred players are never teamed up against a mixed team"
+                    className={`flex-1 px-2 py-1.5 rounded-lg text-sm sm:text-base font-bold border ${
+                      isStarred(p)
+                        ? "bg-amber-400 text-white border-amber-400"
+                        : "bg-white text-gray-400 border-gray-300 hover:border-gray-400"
+                    }`}
+                  >
+                    ★
+                  </button>
                 </div>
               </div>
             ))}
@@ -636,7 +671,8 @@ export default function App() {
             {sitPerGame === 0
               ? `${courts} court${courts > 1 ? "s" : ""}, everyone plays every game`
               : `${courts} court${courts > 1 ? "s" : ""}, ${sitPerGame} sit${sitPerGame === 1 ? "s" : ""} out each game`}
-            . M/F is used for coed teams and same-gender courts.
+            . M/F is used for coed teams, same-gender courts and stars. Two ★ players are never teamed up
+            against a team with a woman on it.
           </p>
         </div>
 
@@ -961,6 +997,13 @@ export default function App() {
                   </span>
                 )}
               </div>
+            )}
+
+            {result.lopsided > 0 && (
+              <p className="no-print mb-4 text-base sm:text-lg text-red-600 font-semibold">
+                {result.lopsided} match{result.lopsided > 1 ? "es" : ""} still team{result.lopsided > 1 ? "" : "s"} two ★
+                players against a mixed team. Generate again, or remove a star or a fixed couple.
+              </p>
             )}
 
             {/* Everything from here down is what goes on paper. */}
