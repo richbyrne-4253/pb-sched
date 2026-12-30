@@ -22,8 +22,9 @@ export async function fetchNextGame(key) {
   return (await res.json()) || null;
 }
 
-// One player, two spellings: bookings say Vincent, the regulars' list says Vinny (Rich 2026-12-30).
-const SAME_PLAYER = { vincent: "Vinny" };
+// One player, two names: bookings say Vincent and Chang, the regulars' list says Vinny and Charles
+// (Rich 2026-12-30).
+const SAME_PLAYER = { vincent: "Vinny", chang: "Charles", "charles chang": "Charles" };
 export const canonName = (name) => {
   const n = String(name || "").trim();
   return SAME_PLAYER[n.toLowerCase()] || n;
