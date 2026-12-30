@@ -4,7 +4,7 @@ import { loadPostKey, buildPostPayload, postSchedule } from "./postSchedule.js";
 import {
   courtsFor,
   courtChoices,
-  defaultGames,
+  suggestGames,
   generateSchedule,
   buildPlayerGames,
   fairBlock,
@@ -59,7 +59,14 @@ export default function App() {
   const [pairs, setPairs] = useState(EMPTY_PAIRS);
   const [coed, setCoed] = useState(false);
   const [genders, setGenders] = useState(DEFAULT_GENDERS);
-  const [numGames, setNumGames] = useState(defaultGames(DEFAULT_PLAYERS.length));
+  // Games and minutes follow the suggestion for the roster and courts until one is typed in;
+  // changing the number of players or courts goes back to the suggestion (Rich 2026-12-30).
+  const [gamesPick, setNumGames] = useState(null);
+  const [gameMinPick, setGameMin] = useState(null);
+  const applySuggestion = () => {
+    setNumGames(null);
+    setGameMin(null);
+  };
   const [result, setResult] = useState(undefined);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState(null);
@@ -78,15 +85,14 @@ export default function App() {
   const [timed, setTimed] = useState(saved.timed !== false);
   const [startTime, setStartTime] = useState("16:00");
   const [warmupMin, setWarmupMin] = useState(saved.warmupMin ?? DEFAULT_WARMUP_MIN);
-  const [gameMin, setGameMin] = useState(saved.gameMin ?? DEFAULT_GAME_MIN);
   const [sessionMin, setSessionMin] = useState(saved.sessionMin ?? DEFAULT_SESSION_MIN);
   useEffect(() => {
     try {
-      window.localStorage.setItem("pbsched.clock", JSON.stringify({ timed, warmupMin, gameMin, sessionMin }));
+      window.localStorage.setItem("pbsched.clock", JSON.stringify({ timed, warmupMin, sessionMin }));
     } catch {
       // private mode or blocked storage: the settings just don't persist
     }
-  }, [timed, warmupMin, gameMin, sessionMin]);
+  }, [timed, warmupMin, sessionMin]);
 
   // Courts: the roster's usual count unless one was picked, and a pick the roster can no
   // longer fill (players removed) falls back to the usual one.
@@ -94,6 +100,9 @@ export default function App() {
   const courtOptions = courtChoices(players.length);
   const courts = courtOptions.includes(courtPick) ? courtPick : courtsFor(players.length);
   const sitPerGame = players.length - courts * 4;
+  const suggestion = suggestGames(players.length, courts, sessionMin, warmupMin);
+  const numGames = gamesPick ?? suggestion?.games ?? 9;
+  const gameMin = gameMinPick ?? suggestion?.minutes ?? DEFAULT_GAME_MIN;
 
   const usedInPairs = useMemo(() => {
     const used = new Map();
@@ -156,11 +165,11 @@ export default function App() {
     setResult(undefined);
     setTimeout(() => {
       const res = generateSchedule(players, { genders, numGames, coed, fixedPairs: activePairs, courts });
-      setResult(res);
+      setResult(res && { ...res, gameMin, forPlayers: players.length });
       setRunning(false);
       setActiveTab("schedule");
     }, 50);
-  }, [players, genders, numGames, coed, activePairs, courts]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [players, genders, numGames, gameMin, coed, activePairs, courts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const startEdit = (i) => {
     touchedRef.current = true;
@@ -209,7 +218,7 @@ export default function App() {
     while (players.includes(name)) name = `Player ${++n}`;
     const next = [...players, name];
     setPlayers(next);
-    setNumGames(defaultGames(next.length));
+    applySuggestion();
     const known = MEN_NAMES.includes(name) || EXTRA_PLAYERS.includes(name) ? "M" : WOMEN_NAMES.includes(name) ? "F" : null;
     if (known) setGenders((prev) => ({ ...prev, [name]: known }));
   };
@@ -220,7 +229,7 @@ export default function App() {
     const name = players[i];
     const next = players.filter((_, j) => j !== i);
     setPlayers(next);
-    setNumGames(defaultGames(next.length));
+    applySuggestion();
     setPairs((prev) =>
       prev.map((p) => ({ a: p.a === name ? "" : p.a, b: p.b === name ? "" : p.b }))
     );
@@ -285,7 +294,7 @@ export default function App() {
         if (!alive || !fill || touchedRef.current) return;
         setPlayers(fill.players);
         setGenders(fill.genders);
-        setNumGames(defaultGames(fill.players.length));
+        applySuggestion();
         setCourtNames([fill.courtNames[0] || "", fill.courtNames[1] || "", fill.courtNames[2] || ""]);
         // A booking with several courts picks that many. One court is left on automatic, so
         // adding a seventh and eighth player still opens the second court.
@@ -311,7 +320,10 @@ export default function App() {
   const showCourtCol = courts > 1 || !!(courtNames[0] || "").trim();
 
   const clockGames = result ? result.schedule.length : numGames;
-  const clock = timed ? gameClock(startTime, warmupMin, gameMin, clockGames, sessionMin) : null;
+  // A schedule already on screen keeps its own game length if the roster or courts change under it.
+  const outdated = result && (result.forPlayers !== players.length || result.courts !== courts);
+  const clockMin = outdated ? result.gameMin : gameMin;
+  const clock = timed ? gameClock(startTime, warmupMin, clockMin, clockGames, sessionMin) : null;
   const startLabel = (() => {
     const m = /^(\d{1,2}):(\d{2})$/.exec(startTime || "");
     if (!m) return "";
@@ -323,11 +335,11 @@ export default function App() {
     if (!clock) return "Enter a start time, a game length and the court time.";
     const last = clock.minutes[clockGames - 1];
     if (clockGames > clock.fit)
-      return `Only ${clock.fit} games fit before ${clock.sessionEnd} — games ${clock.fit + 1}${clockGames > clock.fit + 1 ? `–${clockGames}` : ""} start after the court time is up.`;
+      return `Only ${clock.fit} games fit before ${clock.sessionEnd} — games ${clock.fit + 1}${clockGames > clock.fit + 1 ? `–${clockGames}` : ""} don't have enough court time left.`;
     if (clockGames === clock.fit)
-      return last < Number(gameMin)
+      return last < Number(clockMin)
         ? `${clockGames} games fill the court time; the last one is only ${last} min (ends ${clock.sessionEnd}).`
-        : `${clockGames} games fill the court time exactly (ends ${clock.sessionEnd}).`;
+        : `${clockGames} full games fit before ${clock.sessionEnd}.`;
     return `${clock.fit} games fit before ${clock.sessionEnd}; you have ${clockGames}.`;
   })();
 
@@ -375,7 +387,7 @@ export default function App() {
         players.filter((p) => genders[p] === "F").length === 4
       ? " · same-gender courts"
       : "") +
-    (clock ? ` · ${warmupMin} min warm-up, ${gameMin} min games, court until ${clock.sessionEnd}` : "");
+    (clock ? ` · ${warmupMin} min warm-up, ${clockMin} min games, court until ${clock.sessionEnd}` : "");
 
   const TeamCell = (team) => (
     <>
@@ -403,7 +415,7 @@ export default function App() {
       else hi = mid;
     }
     setPrintFontPt(lo);
-  }, [result, players, courts, sitPerGame, timed, startTime, warmupMin, gameMin, sessionMin, courtNames]);
+  }, [result, players, courts, sitPerGame, timed, startTime, warmupMin, clockMin, sessionMin, courtNames]);
 
   const cellPad = sitPerGame > 0 ? "p-2.5 sm:p-3.5" : "p-3 sm:p-4";
   const scheduleTable = result ? (
@@ -453,7 +465,7 @@ export default function App() {
                   className={`${cellPad} text-center font-bold text-gray-700 align-top whitespace-nowrap`}
                 >
                   <span className={clock.minutes[gi] === 0 ? "text-red-600" : ""}>{clock.starts[gi]}</span>
-                  {clock.minutes[gi] < Number(gameMin) && (
+                  {clock.minutes[gi] < Number(clockMin) && (
                     <div className="text-[0.55em] font-medium text-red-600">
                       {clock.minutes[gi] === 0 ? "court time up" : `${clock.minutes[gi]} min`}
                     </div>
@@ -659,6 +671,21 @@ export default function App() {
             </label>
           </div>
 
+          {suggestion && (
+            <div className="text-sm sm:text-base text-gray-600 mb-4">
+              Suggested for {players.length} players on {courts} court{courts > 1 ? "s" : ""}:{" "}
+              <b>
+                {suggestion.games} games of {suggestion.minutes} min
+              </b>
+              {!coed && suggestion.even && ` — everyone plays ${(suggestion.games * courts * 4) / players.length}`}
+              {(numGames !== suggestion.games || Number(gameMin) !== suggestion.minutes) && (
+                <button type="button" onClick={applySuggestion} className="ml-2 underline text-green-700 font-semibold">
+                  Use this
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-3 mb-4">
             <span className="text-base sm:text-lg font-medium text-gray-700 mr-1">Courts</span>
             {[1, 2, 3].map((c) => {
@@ -668,7 +695,10 @@ export default function App() {
                   key={c}
                   type="button"
                   disabled={!can}
-                  onClick={() => setCourtPick(c)}
+                  onClick={() => {
+                    setCourtPick(c);
+                    applySuggestion();
+                  }}
                   title={can ? "" : `Needs at least ${c * 4} players`}
                   className={`w-11 h-11 rounded-full text-base sm:text-lg font-semibold border transition-colors ${
                     courts === c

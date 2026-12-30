@@ -56,11 +56,6 @@ function seedCounts(players, src) {
 const GAME_TRIES = 40;          // rerolls per game before accepting an over-cap one
 const OVER_CAP_PENALTY = 5000;  // dwarfs every soft penalty, so caps win ties
 const CAP_TIME = 8000;          // ms we will spend chasing a cap-clean schedule
-// 9 games whatever the roster (Rich 2026-11-17): that is what a 2-hour court holds at about 12
-// minutes a game. For 6 players it is also the fair block; 8 players reach theirs at game 7.
-// eslint-disable-next-line no-unused-vars
-export const defaultGames = (n) => 9;
-
 const permutations = (arr) =>
   arr.length <= 1 ? [arr] : arr.flatMap((x, i) => permutations([...arr.slice(0, i), ...arr.slice(i + 1)]).map((r) => [x, ...r]));
 
@@ -605,6 +600,34 @@ export function clockLabel(totalMin) {
   return `${((h + 11) % 12) + 1}:${String(m % 60).padStart(2, "0")}`;
 }
 
+// How many games fit: a short last game counts only when at least half of it can be played.
+const gamesThatFit = (available, gameMin) => {
+  const full = Math.floor(available / gameMin);
+  return full + (available - full * gameMin >= gameMin / 2 ? 1 : 0);
+};
+
+export const MIN_GAME_MIN = 11;
+export const MAX_GAME_MIN = 13;
+
+// The number and length of games to suggest for a roster (Rich 2026-12-30: games of 11 to 13
+// minutes). Looks at every count that fills the court time to within one game, prefers one where
+// everybody plays equally often, then the one that uses the most court time, then fewer, longer
+// games. In two hours that is 9 games of 13, except 10 players on 2 courts: 10 games of 11.
+// null when the court time is unusable or too short for one game.
+export function suggestGames(n, courts, sessionMin = DEFAULT_SESSION_MIN, warmupMin = DEFAULT_WARMUP_MIN) {
+  const available = Number(sessionMin) - Number(warmupMin);
+  if (!Number.isFinite(available) || Number(warmupMin) < 0) return null;
+  let best = null;
+  for (let games = 1; games <= 30 && games * MIN_GAME_MIN <= available; games++) {
+    const minutes = Math.min(MAX_GAME_MIN, Math.floor(available / games));
+    const used = games * minutes;
+    if (available - used >= MAX_GAME_MIN && games < 30) continue; // room for another game
+    const even = (games * courts * 4) % n === 0;
+    if (!best || (even && !best.even) || (even === best.even && used > best.used)) best = { games, minutes, even, used };
+  }
+  return best && { games: best.games, minutes: best.minutes, even: best.even };
+}
+
 // start "16:00" → {
 //   sessionStart, sessionEnd,          labels for the court time
 //   starts: [label per game],          when each game begins
@@ -632,6 +655,6 @@ export function gameClock(start, warmupMin, gameMin, numGames, sessionMin = DEFA
     sessionEnd: clockLabel(t0 + len),
     starts,
     minutes,
-    fit: Math.ceil((len - w) / g),
+    fit: gamesThatFit(len - w, g),
   };
 }
