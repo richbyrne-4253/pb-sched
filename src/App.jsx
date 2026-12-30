@@ -31,7 +31,7 @@ const MEN_NAMES = [
   "Alex", "Charles", "Cohen", "Dale", "Kiran", "Martin",
   "Mayank", "Rich", "Slater", "Solomon", "Tom", "Vinny",
 ].sort((a, b) => a.localeCompare(b));
-const WOMEN_NAMES = ["Barbara", "Carol", "Harriet", "Julie", "Sweta"].sort((a, b) =>
+const WOMEN_NAMES = ["Barbara", "Carol", "Harriet", "Julie", "Patti", "Sweta"].sort((a, b) =>
   a.localeCompare(b)
 );
 

@@ -10,15 +10,21 @@ const PUBLIC_KEY = "sb_publishable_Ah2HpzQlzDgT2ZvtAdsk2w_lFSiD4yH";
 const STORE = "pbsched.postkey";
 const HEADERS = { apikey: PUBLIC_KEY, "Content-Type": "application/json" };
 
-// Pick the key up from a setup link, remember it on this device, and scrub it from the address bar.
+// Pick the key up from a setup link and remember it on this device. The address is then scrubbed, so
+// copying it to share the page doesn't hand over the key. iPhone and iPad are the exception (Rich
+// 2026-12-30): a home-screen icon does not share Safari's storage, so the key has to stay in the
+// address that Add to Home Screen saves, and is put back when the page was opened plain.
+// `navigator.standalone` exists only on those devices.
 export function loadPostKey() {
   try {
     const m = /[#&]postkey=([0-9a-f]{32,128})/i.exec(window.location.hash || "");
-    if (m) {
-      window.localStorage.setItem(STORE, m[1].toLowerCase());
-      window.history.replaceState(null, "", window.location.pathname + window.location.search);
-    }
-    return window.localStorage.getItem(STORE) || "";
+    if (m) window.localStorage.setItem(STORE, m[1].toLowerCase());
+    const key = window.localStorage.getItem(STORE) || "";
+    const plain = window.location.pathname + window.location.search;
+    const keepInAddress = "standalone" in window.navigator;
+    if (keepInAddress && key && !m) window.history.replaceState(null, "", `${plain}#postkey=${key}`);
+    if (!keepInAddress && m) window.history.replaceState(null, "", plain);
+    return key;
   } catch {
     return "";
   }
