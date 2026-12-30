@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { fetchNextGame, prefillFrom } from "./nextGame.js";
+import { canonName, fetchNextGame, prefillFrom } from "./nextGame.js";
 import { loadPostKey, buildPostPayload, postSchedule } from "./postSchedule.js";
 import {
   courtsFor,
@@ -119,7 +119,11 @@ export default function App() {
   // posting key. No names here on purpose — this file is public, so the tags live on the device.
   const [stars, setStars] = useState(() => {
     try {
-      return JSON.parse(window.localStorage.getItem("pbsched.stars") || "{}") || {};
+      const out = {};
+      const stored = JSON.parse(window.localStorage.getItem("pbsched.stars") || "{}") || {};
+      // A tag saved under the other spelling still counts.
+      for (const [name, on] of Object.entries(stored)) out[canonName(name)] = out[canonName(name)] || on;
+      return out;
     } catch {
       return {};
     }
@@ -201,7 +205,7 @@ export default function App() {
   // One rename path for both ways a name can change — typed in, or picked from the
   // dropdown — so the couple rows and the M/F entry follow the name in either case.
   const renameTo = (idx, rawName) => {
-    const newName = (rawName || "").trim();
+    const newName = canonName(rawName);
     if (!newName) return;
     const oldName = players[idx];
     if (oldName === newName) return;
