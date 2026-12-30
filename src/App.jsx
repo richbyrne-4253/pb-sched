@@ -35,10 +35,6 @@ const WOMEN_NAMES = ["Barbara", "Carol", "Harriet", "Julie", "Patti", "Sweta"].s
   a.localeCompare(b)
 );
 
-// Starred to begin with: two starred players are never teamed up against a team with a woman on
-// it (Rich 2026-12-30). Anyone can be starred or unstarred on the page, per device.
-const DEFAULT_STARRED = ["Rich", "Vinny", "Vincent", "Slater"];
-
 const EXTRA_PLAYERS = ["Charles", "Solomon"];
 
 const MIN_PLAYERS = 6;
@@ -57,6 +53,8 @@ const PRINT_MIN_PT = 5;
 const PRINT_MAX_PT = 26;
 
 export default function App() {
+  // Post-to-group buttons and the Strong tag exist only on a device that opened the setup link (postSchedule.js).
+  const [postKey] = useState(loadPostKey);
   const [players, setPlayers] = useState(DEFAULT_PLAYERS);
   const [editingIdx, setEditingIdx] = useState(null);
   const [editVal, setEditVal] = useState("");
@@ -117,14 +115,16 @@ export default function App() {
     return used;
   }, [pairs]);
 
+  // The owner's "Strong" tag (Rich 2026-12-30: "only on my version"): shown and applied only with the
+  // posting key. No names here on purpose — this file is public, so the tags live on the device.
   const [stars, setStars] = useState(() => {
     try {
       return JSON.parse(window.localStorage.getItem("pbsched.stars") || "{}") || {};
     } catch {
       return {};
     }
-  }); // { name: true | false }, only where it differs from the default
-  const isStarred = (name) => stars[name] ?? DEFAULT_STARRED.includes(name);
+  }); // { name: true | false }
+  const isStarred = (name) => !!postKey && !!stars[name];
   const toggleStar = (name) => {
     const next = { ...stars, [name]: !isStarred(name) };
     setStars(next);
@@ -191,7 +191,7 @@ export default function App() {
       setRunning(false);
       setActiveTab("schedule");
     }, 50);
-  }, [players, genders, numGames, gameMin, coed, activePairs, courts, stars]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [players, genders, numGames, gameMin, coed, activePairs, courts, stars, postKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const startEdit = (i) => {
     touchedRef.current = true;
@@ -331,8 +331,6 @@ export default function App() {
     };
   }, []);
 
-  // Post-to-group buttons exist only on a device that opened the setup link (postSchedule.js).
-  const [postKey] = useState(loadPostKey);
   const [posting, setPosting] = useState(false);
   const [postMsg, setPostMsg] = useState(null); // { ok, text }
   const [nextSlot, setNextSlot] = useState(null); // the booking the form was filled from
@@ -649,19 +647,21 @@ export default function App() {
                       {g}
                     </button>
                   ))}
-                  <button
-                    onClick={() => toggleStar(p)}
-                    aria-pressed={isStarred(p)}
-                    aria-label={`Star ${p}`}
-                    title="Two starred players are never teamed up against a mixed team"
-                    className={`flex-1 px-2 py-1.5 rounded-lg text-sm sm:text-base font-bold border ${
-                      isStarred(p)
-                        ? "bg-amber-400 text-white border-amber-400"
-                        : "bg-white text-gray-400 border-gray-300 hover:border-gray-400"
-                    }`}
-                  >
-                    ★
-                  </button>
+                  {postKey && (
+                    <button
+                      onClick={() => toggleStar(p)}
+                      aria-pressed={isStarred(p)}
+                      aria-label={`Strong: ${p}`}
+                      title="Two Strong players are never teamed up against a mixed team"
+                      className={`flex-[2] px-1 py-1.5 rounded-lg text-sm sm:text-base font-bold border ${
+                        isStarred(p)
+                          ? "bg-amber-400 text-white border-amber-400"
+                          : "bg-white text-gray-400 border-gray-300 hover:border-gray-400"
+                      }`}
+                    >
+                      Strong
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -671,8 +671,8 @@ export default function App() {
             {sitPerGame === 0
               ? `${courts} court${courts > 1 ? "s" : ""}, everyone plays every game`
               : `${courts} court${courts > 1 ? "s" : ""}, ${sitPerGame} sit${sitPerGame === 1 ? "s" : ""} out each game`}
-            . M/F is used for coed teams, same-gender courts and stars. Two ★ players are never teamed up
-            against a team with a woman on it.
+            . M/F is used for coed teams and same-gender courts.
+            {postKey && " Two players tagged Strong are never teamed up against a team with a woman on it."}
           </p>
         </div>
 
@@ -1001,8 +1001,8 @@ export default function App() {
 
             {result.lopsided > 0 && (
               <p className="no-print mb-4 text-base sm:text-lg text-red-600 font-semibold">
-                {result.lopsided} match{result.lopsided > 1 ? "es" : ""} still team{result.lopsided > 1 ? "" : "s"} two ★
-                players against a mixed team. Generate again, or remove a star or a fixed couple.
+                {result.lopsided} match{result.lopsided > 1 ? "es" : ""} still team{result.lopsided > 1 ? "" : "s"} two Strong
+                players against a mixed team. Generate again, or remove a Strong tag or a fixed couple.
               </p>
             )}
 
