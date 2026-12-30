@@ -22,6 +22,13 @@ export async function fetchNextGame(key) {
   return (await res.json()) || null;
 }
 
+// One player, two spellings: bookings say Vincent, the regulars' list says Vinny (Rich 2026-12-30).
+const SAME_PLAYER = { vincent: "Vinny" };
+export const canonName = (name) => {
+  const n = String(name || "").trim();
+  return SAME_PLAYER[n.toLowerCase()] || n;
+};
+
 const pad2 = (n) => String(n).padStart(2, "0");
 
 // Turn a published game into what the form needs, or null when it is unusable: nothing published,
@@ -37,7 +44,7 @@ export function prefillFrom(game, { min, max, women = [], now = new Date() } = {
   const seen = new Set();
   const names = [];
   for (const raw of game.players) {
-    const n = String(raw || "").trim();
+    const n = canonName(raw);
     if (!n || seen.has(n.toLowerCase())) continue;
     seen.add(n.toLowerCase());
     names.push(n);
